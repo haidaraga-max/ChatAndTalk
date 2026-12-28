@@ -1,0 +1,2089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nexus — Chat Console</title>
+
+<script>
+(function(){
+  try {
+    var t = localStorage.getItem("nexus_theme") || "midnight";
+    var a = localStorage.getItem("nexus_accent") || "purple";
+    if (t === "dark")  t = "midnight";
+    if (t === "light") t = "day";
+    var actual = t;
+    if (t === "auto") {
+      actual = (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)
+        ? "midnight" : "day";
+    }
+    document.documentElement.dataset.theme = actual;
+    document.documentElement.dataset.accent = a;
+  } catch (e) {
+    document.documentElement.dataset.theme = "midnight";
+    document.documentElement.dataset.accent = "purple";
+  }
+})();
+</script>
+
+<script src="/socket.io/socket.io.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+
+/* ============================================================
+   ENHANCED THEME & COLOR SYSTEM
+============================================================ */
+:root{
+  --bg: #05060b;
+  --glow-1: #231458;
+  --glow-2: #073652;
+  --glow-3: #1a0b36;
+  --panel: rgba(255,255,255,.04);
+  --panel-2: rgba(255,255,255,.075);
+  --panel-3: rgba(255,255,255,.11);
+  --stroke: rgba(255,255,255,.085);
+  --stroke-2: rgba(255,255,255,.16);
+  --highlight: inset 0 1px 0 rgba(255,255,255,.09);
+  --txt: #f0f3fc;
+  --muted: #8b95b4;
+  --placeholder: #5a6484;
+  --shadow: 0 28px 80px rgba(0,0,0,.65);
+  --shadow-sm: 0 8px 24px rgba(0,0,0,.32);
+  --ok: #2ee6a8;
+  --danger: #ff4d6d;
+  --sidebar-bg: rgba(9,11,22,.70);
+  --chat-head-bg: rgba(9,11,22,.56);
+  --composer-bg: rgba(9,11,22,.68);
+  --input-bg: rgba(0,0,0,.30);
+  --input-bg-focus: rgba(0,0,0,.46);
+  --tabs-bg: rgba(0,0,0,.32);
+  --auth-card-bg: linear-gradient(165deg, rgba(255,255,255,.075) 0%, rgba(255,255,255,.02) 100%);
+  --modal-card-bg: linear-gradient(170deg, rgba(24,28,48,.96), rgba(11,13,24,.98));
+  --toast-bg: rgba(16,20,36,.95);
+  --accent: #8b5cf6;
+  --accent-2: #06b6d4;
+  --accent-hi: #c084fc;
+  --accent-rgb: 139, 92, 246;
+  --accent-2-rgb: 6, 182, 212;
+  --bubble-them: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.055));
+  --bubble-me-txt: #ffffff;
+}
+
+[data-theme="aurora"]{
+  --bg: #030e11;--glow-1: #094a44;--glow-2: #073357;--glow-3: #06282a;
+  --panel: rgba(255,255,255,.045);--panel-2: rgba(255,255,255,.08);--panel-3: rgba(255,255,255,.12);
+  --stroke: rgba(140,255,235,.09);--stroke-2: rgba(140,255,235,.18);
+  --txt: #e8f7f3;--muted: #7eb2a8;--placeholder: #518077;
+  --shadow: 0 28px 80px rgba(0,0,0,.68);--ok: #34d399;--danger: #ff4d6d;
+  --sidebar-bg: rgba(5,16,19,.74);--chat-head-bg: rgba(5,16,19,.60);
+  --composer-bg: rgba(5,16,19,.72);--input-bg: rgba(0,0,0,.32);
+  --input-bg-focus: rgba(0,0,0,.48);--tabs-bg: rgba(0,0,0,.32);
+  --auth-card-bg: linear-gradient(165deg, rgba(20,255,220,.065), rgba(255,255,255,.02));
+  --modal-card-bg: linear-gradient(170deg, rgba(14,36,40,.96), rgba(6,18,20,.98));
+  --toast-bg: rgba(14,34,38,.96);
+  --bubble-them: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.05));
+}
+
+[data-theme="sunset"]{
+  --bg: #0c0506;--glow-1: #4a1912;--glow-2: #4a2308;--glow-3: #2d0d1d;
+  --panel: rgba(255,255,255,.045);--panel-2: rgba(255,255,255,.08);--panel-3: rgba(255,255,255,.12);
+  --stroke: rgba(255,190,150,.095);--stroke-2: rgba(255,190,150,.18);
+  --txt: #f8ece6;--muted: #bd9f91;--placeholder: #8d6e60;
+  --shadow: 0 28px 80px rgba(0,0,0,.72);--ok: #34d399;--danger: #ff4d6d;
+  --sidebar-bg: rgba(20,10,9,.75);--chat-head-bg: rgba(20,10,9,.62);
+  --composer-bg: rgba(20,10,9,.74);--input-bg: rgba(0,0,0,.34);
+  --input-bg-focus: rgba(0,0,0,.50);--tabs-bg: rgba(0,0,0,.34);
+  --auth-card-bg: linear-gradient(165deg, rgba(255,160,120,.07), rgba(255,255,255,.02));
+  --modal-card-bg: linear-gradient(170deg, rgba(38,20,18,.96), rgba(18,8,7,.98));
+  --toast-bg: rgba(36,18,16,.96);
+  --bubble-them: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.05));
+}
+
+[data-theme="rose"]{
+  --bg: #fef4f7;--glow-1: #fbd5e5;--glow-2: #fde6ef;--glow-3: #e9d5ff;
+  --panel: rgba(255,255,255,.55);--panel-2: rgba(255,255,255,.82);--panel-3: rgba(255,255,255,.96);
+  --stroke: rgba(160,70,110,.11);--stroke-2: rgba(160,70,110,.20);
+  --highlight: inset 0 1px 0 rgba(255,255,255,.9);
+  --txt: #2a1620;--muted: #8b6073;--placeholder: #b38ea0;
+  --shadow: 0 24px 64px rgba(160,70,110,.16);--shadow-sm: 0 8px 20px rgba(160,70,110,.10);
+  --ok: #059669;--danger: #e11d48;
+  --sidebar-bg: rgba(255,255,255,.72);--chat-head-bg: rgba(255,255,255,.68);
+  --composer-bg: rgba(255,255,255,.78);--input-bg: rgba(160,70,110,.055);
+  --input-bg-focus: rgba(255,255,255,.92);--tabs-bg: rgba(160,70,110,.07);
+  --auth-card-bg: linear-gradient(165deg, rgba(255,255,255,.90), rgba(255,245,250,.72));
+  --modal-card-bg: linear-gradient(170deg, #ffffff, #fdf0f6);
+  --toast-bg: rgba(255,252,253,.97);
+  --bubble-them: linear-gradient(180deg, #ffffff, #fdf2f7);
+}
+
+[data-theme="day"]{
+  --bg: #eef3f9;--glow-1: #d4e4f7;--glow-2: #c6e6f5;--glow-3: #e0dcf7;
+  --panel: rgba(255,255,255,.55);--panel-2: rgba(255,255,255,.84);--panel-3: rgba(255,255,255,.96);
+  --stroke: rgba(30,45,80,.09);--stroke-2: rgba(30,45,80,.16);
+  --highlight: inset 0 1px 0 rgba(255,255,255,.95);
+  --txt: #141826;--muted: #616b89;--placeholder: #8d97b3;
+  --shadow: 0 24px 64px rgba(45,60,110,.15);--shadow-sm: 0 8px 20px rgba(45,60,110,.08);
+  --ok: #059669;--danger: #e11d48;
+  --sidebar-bg: rgba(255,255,255,.76);--chat-head-bg: rgba(255,255,255,.72);
+  --composer-bg: rgba(255,255,255,.84);--input-bg: rgba(30,45,80,.045);
+  --input-bg-focus: rgba(255,255,255,.96);--tabs-bg: rgba(30,45,80,.06);
+  --auth-card-bg: linear-gradient(165deg, rgba(255,255,255,.94), rgba(246,249,255,.80));
+  --modal-card-bg: linear-gradient(170deg, #ffffff, #f2f5fb);
+  --toast-bg: rgba(255,255,255,.97);
+  --bubble-them: linear-gradient(180deg, #ffffff, #f4f7fc);
+}
+
+/* Richer Accent Gradients */
+[data-accent="purple"]{ --accent:#8b5cf6; --accent-2:#06b6d4; --accent-hi:#c084fc;
+  --accent-rgb:139,92,246; --accent-2-rgb:6,182,212; }
+[data-accent="cyan"]{ --accent:#06b6d4; --accent-2:#6366f1; --accent-hi:#22d3ee;
+  --accent-rgb:6,182,212; --accent-2-rgb:99,102,241; }
+[data-accent="pink"]{ --accent:#ec4899; --accent-2:#a855f7; --accent-hi:#f472b6;
+  --accent-rgb:236,72,153; --accent-2-rgb:168,85,247; }
+[data-accent="green"]{ --accent:#10b981; --accent-2:#06b6d4; --accent-hi:#34d399;
+  --accent-rgb:16,185,129; --accent-2-rgb:6,182,212; }
+[data-accent="orange"]{ --accent:#f97316; --accent-2:#eab308; --accent-hi:#fb923c;
+  --accent-rgb:249,115,22; --accent-2-rgb:234,179,8; }
+[data-accent="blue"]{ --accent:#3b82f6; --accent-2:#06b6d4; --accent-hi:#60a5fa;
+  --accent-rgb:59,130,246; --accent-2-rgb:6,182,212; }
+
+/* Animated ambient background */
+body{
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif;
+  background: var(--bg);
+  color:var(--txt);overflow:hidden;-webkit-font-smoothing:antialiased;
+  transition: background-color .4s ease, color .4s ease;
+  position:relative;
+}
+body::before,
+body::after{
+  content:"";
+  position:fixed;
+  border-radius:50%;
+  filter:blur(90px);
+  opacity:.72;
+  pointer-events:none;
+  z-index:0;
+  animation:drift 18s ease-in-out infinite alternate;
+}
+body::before{
+  width:58vmax;height:58vmax;
+  top:-22vmax;left:-14vmax;
+  background:radial-gradient(circle, var(--glow-1) 0%, transparent 68%);
+}
+body::after{
+  width:52vmax;height:52vmax;
+  bottom:-18vmax;right:-12vmax;
+  background:radial-gradient(circle, var(--glow-2) 0%, transparent 68%);
+  animation-delay:-9s;
+  animation-duration:22s;
+}
+@keyframes drift{
+  0%{transform:translate(0,0) scale(1)}
+  100%{transform:translate(6vmax, 4vmax) scale(1.08)}
+}
+
+/* Vector SVG icon defaults */
+.svg-ic{
+  width:18px;height:18px;
+  stroke:currentColor;
+  stroke-width:1.9;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  fill:none;
+  display:block;
+  flex-shrink:0;
+}
+.svg-ic.lg{width:22px;height:22px}
+.svg-ic.xl{width:34px;height:34px;stroke-width:1.6}
+.svg-ic.sm{width:14px;height:14px;stroke-width:2}
+.face-btn-wrap{position:relative;display:grid;place-items:center}
+.face-btn-badge{
+  position:absolute;right:-3px;bottom:-3px;
+  width:14px;height:14px;border-radius:50%;
+  background:var(--ok);color:#04150e;
+  display:grid;place-items:center;
+  border:2px solid var(--bg);
+}
+
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:none;background:none}
+.hidden{display:none !important}
+::-webkit-scrollbar{width:7px;height:7px}
+::-webkit-scrollbar-thumb{background:var(--stroke-2);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(var(--accent-rgb),.45)}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ============================================================
+   BUTTONS
+============================================================ */
+.btn{
+  width:100%;padding:13.5px 18px;border-radius:15px;font-weight:650;font-size:14.2px;
+  letter-spacing:.1px;
+  transition:transform .14s cubic-bezier(.2,.9,.3,1), box-shadow .22s ease, background .22s ease, border-color .22s ease;
+  display:flex;align-items:center;justify-content:center;gap:9px;
+}
+.btn:active{transform:scale(.97)}
+.btn.primary{
+  background:linear-gradient(135deg, var(--accent) 0%, var(--accent-hi) 48%, var(--accent-2) 130%);
+  color:#fff;
+  box-shadow:0 12px 32px -10px rgba(var(--accent-rgb),.85), inset 0 1px 0 rgba(255,255,255,.28);
+}
+.btn.primary:hover{
+  transform:translateY(-1px);
+  box-shadow:0 18px 42px -10px rgba(var(--accent-rgb),1), inset 0 1px 0 rgba(255,255,255,.35);
+}
+.btn.ghost{
+  background:var(--panel);border:1px solid var(--stroke);color:var(--txt);
+  box-shadow:var(--highlight);
+}
+.btn.ghost:hover{background:var(--panel-2);border-color:var(--stroke-2)}
+.btn.danger{
+  background:linear-gradient(135deg,#ff4d6d,#e11d48);
+  color:#fff;
+  box-shadow:0 12px 30px -10px rgba(255,77,109,.85), inset 0 1px 0 rgba(255,255,255,.22);
+}
+.btn.danger:hover{
+  transform:translateY(-1px);
+  box-shadow:0 16px 38px -10px rgba(255,77,109,1);
+}
+
+.icon-btn{
+  width:40px;height:40px;border-radius:13px;display:grid;place-items:center;
+  background:var(--panel);border:1px solid var(--stroke);font-size:16.5px;
+  box-shadow:var(--highlight);
+  transition:.18s cubic-bezier(.2,.9,.3,1);flex:none;color:var(--txt);
+}
+.icon-btn:hover{
+  background:var(--panel-2);border-color:rgba(var(--accent-rgb),.38);
+  transform:translateY(-1px);
+  box-shadow:var(--shadow-sm), var(--highlight);
+}
+.icon-btn:active{transform:scale(.93)}
+
+/* ============================================================
+   AUTH SCREEN
+============================================================ */
+.screen{position:fixed;inset:0;z-index:1}
+#authScreen{display:grid;place-items:center;padding:24px;overflow-y:auto}
+.auth-bg{
+  position:absolute;inset:0;pointer-events:none;
+  background:
+    radial-gradient(650px 420px at 50% 0%, rgba(var(--accent-rgb),.26), transparent 68%),
+    radial-gradient(540px 420px at 85% 95%, rgba(var(--accent-2-rgb),.18), transparent 68%);
+}
+.auth-card{
+  position:relative;width:min(436px,100%);
+  background:var(--auth-card-bg);
+  border:1px solid var(--stroke-2);border-radius:30px;padding:38px 32px 30px;
+  box-shadow:var(--shadow), var(--highlight);
+  backdrop-filter:blur(32px);-webkit-backdrop-filter:blur(32px);
+  animation:cardRise .45s cubic-bezier(.2,.9,.3,1);
+}
+@keyframes cardRise{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
+.auth-logo{
+  width:64px;height:64px;border-radius:21px;display:grid;place-items:center;font-size:28px;
+  background:linear-gradient(135deg, var(--accent), var(--accent-hi) 50%, var(--accent-2));
+  box-shadow:0 18px 40px -12px rgba(var(--accent-rgb),.95), inset 0 1px 0 rgba(255,255,255,.4);
+  margin:0 auto 18px;color:#fff;
+  transition:transform .25s ease;
+}
+.auth-logo:hover{transform:rotate(8deg) scale(1.04)}
+.auth-card h1{
+  text-align:center;font-size:28px;letter-spacing:-.7px;font-weight:800;
+  background:linear-gradient(135deg, var(--txt) 30%, var(--accent-hi) 120%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.auth-sub{text-align:center;color:var(--muted);font-size:13.2px;margin-top:6px;letter-spacing:.1px}
+
+.tabs{
+  display:flex;gap:5px;background:var(--tabs-bg);padding:5px;border-radius:16px;
+  margin:26px 0 22px;border:1px solid var(--stroke);
+}
+.tab{
+  flex:1;padding:10px 8px;border-radius:12px;font-size:13.2px;font-weight:650;
+  color:var(--muted);transition:.22s cubic-bezier(.2,.9,.3,1);
+}
+.tab:hover{color:var(--txt)}
+.tab.active{
+  background:linear-gradient(135deg, rgba(var(--accent-rgb),.26), rgba(var(--accent-2-rgb),.14));
+  color:var(--txt);
+  border:1px solid rgba(var(--accent-rgb),.35);
+  box-shadow:0 6px 18px -6px rgba(var(--accent-rgb),.45), var(--highlight);
+}
+.form{display:flex;flex-direction:column;gap:15px}
+.form label{
+  display:flex;flex-direction:column;gap:7px;font-size:11.8px;font-weight:650;
+  color:var(--muted);letter-spacing:.4px;text-transform:uppercase;
+}
+.form input{
+  padding:13.5px 16px;border-radius:14px;background:var(--input-bg);
+  border:1px solid var(--stroke);color:var(--txt);font-size:14.4px;
+  text-transform:none;letter-spacing:0;font-weight:450;
+  transition:.2s ease;outline:none;
+}
+.form input:focus{
+  border-color:rgba(var(--accent-rgb),.8);background:var(--input-bg-focus);
+  box-shadow:0 0 0 4px rgba(var(--accent-rgb),.16);
+}
+.form input::placeholder{color:var(--placeholder)}
+.hint{font-size:12.4px;color:var(--muted);text-align:center;min-height:16px;line-height:1.55}
+.hint.error{color:var(--danger);font-weight:500}
+.hint.ok{color:var(--ok);font-weight:500}
+
+.face-row{
+  display:flex;align-items:center;gap:14px;padding:15px;border-radius:16px;
+  background:var(--panel);border:1px solid var(--stroke);text-align:left;
+  box-shadow:var(--highlight);
+}
+.face-row .face-ico{
+  width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:var(--accent-hi);
+  background:linear-gradient(135deg, rgba(var(--accent-rgb),.32), rgba(var(--accent-2-rgb),.22));
+  border:1px solid rgba(var(--accent-rgb),.35);flex:none;
+}
+.face-row .face-txt{flex:1;font-size:12.5px;color:var(--muted);line-height:1.5}
+.face-row .face-txt b{color:var(--txt);display:block;font-size:13.6px;font-weight:680;margin-bottom:2px}
+
+/* ============================================================
+   APP LAYOUT
+============================================================ */
+#appScreen{display:grid;grid-template-columns:320px 1fr}
+
+.sidebar{
+  display:flex;flex-direction:column;gap:14px;padding:20px 16px 16px;
+  background:var(--sidebar-bg);border-right:1px solid var(--stroke);
+  backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);min-height:0;
+  transition: background-color .35s ease;
+  position:relative;z-index:2;
+}
+.side-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px}
+.side-head-actions{display:flex;gap:7px}
+.brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:17.5px;letter-spacing:-.4px}
+.brand .dot{
+  width:34px;height:34px;border-radius:11px;display:grid;place-items:center;
+  background:linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow:0 8px 24px -6px rgba(var(--accent-rgb),.95), inset 0 1px 0 rgba(255,255,255,.35);
+  color:#fff;
+}
+
+.me{
+  display:flex;align-items:center;gap:12px;padding:12px;border-radius:18px;
+  background:linear-gradient(135deg, var(--panel-2), var(--panel));
+  border:1px solid var(--stroke);
+  box-shadow:var(--highlight), var(--shadow-sm);
+}
+.me > .me-info{flex:1;min-width:0}
+.avatar{
+  width:42px;height:42px;border-radius:14px;display:grid;place-items:center;
+  font-size:17px;font-weight:750;flex:none;color:#fff;letter-spacing:-.3px;
+  background:linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow:0 6px 16px -6px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.32);
+}
+.avatar.sm{width:38px;height:38px;border-radius:12px;font-size:15px}
+.me-name{font-weight:700;font-size:14.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me-status{font-size:11.5px;color:var(--ok);font-weight:550;display:flex;align-items:center;gap:6px;margin-top:2px}
+.me-status::before{
+  content:"";width:7px;height:7px;border-radius:50%;
+  background:var(--ok);box-shadow:0 0 10px var(--ok);
+}
+
+.search-row{display:flex;gap:8px;align-items:center}
+.search{
+  flex:1;width:100%;padding:11px 15px;border-radius:14px;background:var(--input-bg);
+  border:1px solid var(--stroke);color:var(--txt);font-size:13.4px;outline:none;transition:.2s;
+}
+.search:focus{
+  border-color:rgba(var(--accent-rgb),.65);background:var(--input-bg-focus);
+  box-shadow:0 0 0 4px rgba(var(--accent-rgb),.12);
+}
+.search::placeholder{color:var(--placeholder)}
+
+.contact-list{
+  flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:5px;
+  margin:0 -6px;padding:2px 6px;
+}
+.contact{
+  position:relative;
+  display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;
+  cursor:pointer;transition:.18s cubic-bezier(.2,.9,.3,1);
+  border:1px solid transparent;
+}
+.contact:hover{background:var(--panel);border-color:var(--stroke)}
+.contact.active{
+  background:linear-gradient(135deg, rgba(var(--accent-rgb),.22), rgba(var(--accent-2-rgb),.10));
+  border-color:rgba(var(--accent-rgb),.38);
+  box-shadow:0 8px 22px -12px rgba(var(--accent-rgb),.6), var(--highlight);
+}
+.contact.active::before{
+  content:"";position:absolute;left:0;top:24%;bottom:24%;width:3.5px;
+  border-radius:0 6px 6px 0;
+  background:linear-gradient(180deg, var(--accent-hi), var(--accent-2));
+  box-shadow:0 0 10px rgba(var(--accent-rgb),.9);
+}
+.contact .meta{flex:1;min-width:0}
+.contact .name{font-size:13.8px;font-weight:660;display:flex;align-items:center;gap:6px}
+.contact .name .pin{font-size:9px;color:var(--accent-hi);opacity:.9}
+.contact .preview{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.badge{
+  width:9px;height:9px;border-radius:50%;background:var(--ok);flex:none;
+  box-shadow:0 0 10px var(--ok);
+}
+.badge.off{background:var(--muted);box-shadow:none;opacity:.45}
+
+/* contact hover actions */
+.contact-actions{display:none;gap:5px;flex:none;margin-left:2px}
+.contact:hover .contact-actions, .contact:focus-within .contact-actions{display:flex}
+.contact:hover .badge, .contact:focus-within .badge{display:none}
+@media (hover: none){
+  .contact-actions{display:flex}
+  .contact .badge{display:none}
+}
+.contact-action{
+  width:28px;height:28px;border-radius:9px;
+  background:var(--panel-2);border:1px solid var(--stroke);
+  color:var(--muted);
+  display:grid;place-items:center;transition:.16s;
+  cursor:pointer;
+}
+.contact-action:hover{color:var(--txt);background:rgba(var(--accent-rgb),.24);border-color:rgba(var(--accent-rgb),.45)}
+.contact-action[data-action="block"]:hover,
+.contact-action[data-action="remove"]:hover{
+  color:var(--danger);background:rgba(255,77,109,.16);border-color:rgba(255,77,109,.5);
+}
+
+/* ============================================================
+   CHAT PANE
+============================================================ */
+.chat{display:flex;flex-direction:column;min-height:0;min-width:0;position:relative;z-index:1}
+.chat-head{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:14px 24px;border-bottom:1px solid var(--stroke);
+  background:var(--chat-head-bg);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);
+  box-shadow:var(--highlight);
+  transition: background-color .35s ease;
+}
+.chat-peer{display:flex;align-items:center;gap:13px;min-width:0}
+.chat-peer .nm{font-weight:720;font-size:15.4px;letter-spacing:-.2px}
+.peer-status{font-size:11.6px;color:var(--muted);margin-top:2px;font-weight:500}
+.peer-status.online{color:var(--ok)}
+.chat-actions{display:flex;gap:8px}
+.back-btn{display:none}
+
+.messages{
+  flex:1;overflow-y:auto;padding:26px 26px 20px;display:flex;flex-direction:column;gap:12px;
+  background:radial-gradient(760px 440px at 50% 0%, rgba(var(--accent-rgb),.08), transparent 72%);
+}
+.msg{
+  display:flex;gap:10px;max-width:74%;
+  animation:msgIn .26s cubic-bezier(.2,.9,.3,1.08);
+}
+@keyframes msgIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+.msg.them{align-self:flex-start}
+.msg.me{align-self:flex-end;flex-direction:row-reverse}
+.bubble{
+  padding:11.5px 16px;border-radius:19px;font-size:14.2px;line-height:1.52;
+  word-wrap:break-word;overflow-wrap:anywhere;
+}
+.msg.them .bubble{
+  background:var(--bubble-them);
+  border:1px solid var(--stroke);
+  border-bottom-left-radius:6px;
+  box-shadow:var(--shadow-sm), var(--highlight);
+}
+.msg.me .bubble{
+  background:linear-gradient(135deg, var(--accent) 0%, var(--accent-hi) 56%, var(--accent-2) 130%);
+  border-bottom-right-radius:6px;color:var(--bubble-me-txt);
+  box-shadow:0 12px 28px -12px rgba(var(--accent-rgb),.9), inset 0 1px 0 rgba(255,255,255,.26);
+}
+.bubble img{
+  display:block;max-width:280px;width:100%;border-radius:13px;margin-bottom:2px;cursor:zoom-in;
+  border:1px solid var(--stroke-2);transition:transform .2s ease;
+}
+.bubble img:hover{transform:scale(1.015)}
+.msg .stamp{
+  font-size:10.5px;color:var(--muted);align-self:flex-end;margin-bottom:3px;
+  white-space:nowrap;opacity:.8;
+}
+
+.typing{
+  display:flex;gap:5px;padding:14px 17px;align-self:flex-start;
+  background:var(--bubble-them);border:1px solid var(--stroke);
+  border-radius:18px;border-bottom-left-radius:6px;
+  box-shadow:var(--shadow-sm);
+}
+.typing span{width:7px;height:7px;border-radius:50%;background:var(--accent-hi);animation:bounce 1.3s infinite}
+.typing span:nth-child(2){animation-delay:.18s}
+.typing span:nth-child(3){animation-delay:.36s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-6px);opacity:1}}
+
+/* ============================================================
+   COMPOSER
+============================================================ */
+.composer{
+  display:flex;align-items:flex-end;gap:10px;padding:14px 22px 20px;
+  border-top:1px solid var(--stroke);background:var(--composer-bg);
+  backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);
+  transition: background-color .35s ease;
+}
+.composer textarea{
+  flex:1;resize:none;max-height:130px;min-height:44px;padding:11.5px 16px;border-radius:16px;
+  background:var(--input-bg);border:1px solid var(--stroke);color:var(--txt);
+  font-size:14.2px;line-height:1.45;outline:none;transition:.2s;
+}
+.composer textarea:focus{
+  border-color:rgba(var(--accent-rgb),.7);background:var(--input-bg-focus);
+  box-shadow:0 0 0 4px rgba(var(--accent-rgb),.12);
+}
+.composer textarea::placeholder{color:var(--placeholder)}
+.send-btn{
+  width:46px;height:46px;border-radius:15px;display:grid;place-items:center;flex:none;
+  background:linear-gradient(135deg, var(--accent), var(--accent-hi) 50%, var(--accent-2));color:#fff;
+  box-shadow:0 12px 28px -10px rgba(var(--accent-rgb),1), inset 0 1px 0 rgba(255,255,255,.32);
+  transition:.18s cubic-bezier(.2,.9,.3,1);
+}
+.send-btn:hover{transform:translateY(-2px) scale(1.04)}
+.send-btn:active{transform:scale(.92)}
+
+/* ============================================================
+   MODALS
+============================================================ */
+.modal{
+  position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:20px;
+  background:rgba(4,6,14,.58);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+}
+.modal-card{
+  width:min(436px,100%);
+  background:var(--modal-card-bg);
+  border:1px solid var(--stroke-2);border-radius:26px;padding:26px;
+  box-shadow:var(--shadow), var(--highlight);text-align:center;
+  animation:modalIn .24s cubic-bezier(.2,.9,.3,1);
+}
+@keyframes modalIn{from{opacity:0;transform:scale(.95) translateY(8px)}to{opacity:1;transform:none}}
+.modal-card h3{font-size:18px;font-weight:750;letter-spacing:-.2px;margin-bottom:6px}
+.modal-card p{font-size:12.9px;color:var(--muted);line-height:1.55;margin-bottom:16px}
+.face-view{
+  position:relative;width:100%;aspect-ratio:4/3;border-radius:20px;overflow:hidden;
+  background:#000;border:1px solid var(--stroke-2);margin-bottom:14px;
+  box-shadow:0 12px 32px rgba(0,0,0,.45);
+}
+.face-view video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.face-oval{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.face-oval div{width:56%;aspect-ratio:3/4;border-radius:50%/40%;border:2px dashed rgba(255,255,255,.38)}
+.scan-line{
+  position:absolute;left:0;right:0;height:3px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--accent-2),transparent);
+  box-shadow:0 0 18px var(--accent-2);animation:scanMove 2s linear infinite;
+}
+@keyframes scanMove{0%{top:6%}50%{top:92%}100%{top:6%}}
+.modal-actions{display:flex;gap:10px;margin-top:6px}
+
+.settings-section{margin-bottom:22px}
+.settings-section > label{
+  display:block;font-size:11.2px;font-weight:750;color:var(--muted);
+  margin-bottom:10px;letter-spacing:.7px;text-transform:uppercase;
+}
+.theme-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.theme-opt{
+  display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 5px 10px;
+  border-radius:14px;border:1px solid var(--stroke);background:var(--panel);
+  transition:.18s;font-size:11.6px;font-weight:650;color:var(--muted);
+}
+.theme-opt:hover{background:var(--panel-2);border-color:var(--stroke-2);color:var(--txt);transform:translateY(-1px)}
+.theme-opt.active{
+  border-color:var(--accent);background:rgba(var(--accent-rgb),.12);
+  color:var(--txt);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.18);
+}
+.theme-prev{
+  width:100%;height:46px;border-radius:9px;border:1px solid var(--stroke-2);
+  position:relative;overflow:hidden;
+}
+.theme-prev-midnight{background:radial-gradient(circle at 30% 40%, #231458, #05060b 74%)}
+.theme-prev-aurora{background:radial-gradient(circle at 30% 40%, #094a44, #030e11 74%)}
+.theme-prev-sunset{background:radial-gradient(circle at 30% 40%, #4a1912, #0c0506 74%)}
+.theme-prev-rose{background:radial-gradient(circle at 30% 40%, #fbd5e5, #fef4f7 74%)}
+.theme-prev-day{background:radial-gradient(circle at 30% 40%, #c6e6f5, #eef3f9 74%)}
+.theme-prev-auto{background:linear-gradient(135deg, #231458 50%, #c6e6f5 50%)}
+
+.accent-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:11px}
+.accent-opt{
+  aspect-ratio:1;border-radius:50%;border:3px solid transparent;transition:.2s;cursor:pointer;
+  box-shadow:0 6px 14px rgba(0,0,0,.22);
+}
+.accent-opt:hover{transform:scale(1.1)}
+.accent-opt.active{border-color:var(--txt);box-shadow:0 0 0 3px var(--bg) inset, 0 8px 20px rgba(0,0,0,.32)}
+.accent-opt[data-accent-opt="purple"]{background:linear-gradient(135deg,#8b5cf6,#06b6d4)}
+.accent-opt[data-accent-opt="cyan"]  {background:linear-gradient(135deg,#06b6d4,#6366f1)}
+.accent-opt[data-accent-opt="pink"]  {background:linear-gradient(135deg,#ec4899,#a855f7)}
+.accent-opt[data-accent-opt="green"] {background:linear-gradient(135deg,#10b981,#06b6d4)}
+.accent-opt[data-accent-opt="orange"]{background:linear-gradient(135deg,#f97316,#eab308)}
+.accent-opt[data-accent-opt="blue"]  {background:linear-gradient(135deg,#3b82f6,#06b6d4)}
+
+.find-row{
+  display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;
+  background:var(--panel);border:1px solid var(--stroke);text-align:left;
+  transition:.16s;
+}
+.find-row:hover{background:var(--panel-2);border-color:var(--stroke-2)}
+.find-row .info{flex:1;min-width:0}
+.find-row .info .nm{font-weight:660;font-size:14px}
+.find-row .info .sub{font-size:11.5px;color:var(--muted);margin-top:2px}
+.add-btn{
+  padding:7.5px 15px;border-radius:11px;font-size:12.4px;font-weight:660;
+  background:var(--panel-2);border:1px solid var(--stroke-2);transition:.18s;color:var(--txt);flex:none;
+}
+.add-btn:hover{background:rgba(var(--accent-rgb),.26);border-color:var(--accent);color:var(--txt)}
+.add-btn.added{background:rgba(var(--accent-rgb),.15);border-color:rgba(var(--accent-rgb),.42);color:var(--accent-hi)}
+.add-btn.added:hover{background:rgba(255,77,109,.15);border-color:rgba(255,77,109,.5);color:var(--danger)}
+.add-btn.blocked{background:rgba(255,77,109,.15);border-color:rgba(255,77,109,.5);color:var(--danger)}
+.add-btn.blocked:hover{background:rgba(var(--accent-rgb),.25);border-color:var(--accent);color:var(--txt)}
+
+#lightbox .modal-card{background:none;border:none;box-shadow:none;padding:0;max-width:min(1100px,94vw)}
+#lightbox img{max-width:100%;max-height:86vh;border-radius:18px;box-shadow:0 30px 90px rgba(0,0,0,.92)}
+
+/* ============================================================
+   CALL OVERLAY
+============================================================ */
+.call-overlay{
+  position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;
+  background:radial-gradient(circle at 50% 28%, #181f3d 0%, #05060d 72%);
+}
+.call-stage{flex:1;position:relative;display:grid;place-items:center;overflow:hidden}
+.call-placeholder{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;color:#f0f3fc}
+.call-avatar{
+  width:136px;height:136px;border-radius:46px;display:grid;place-items:center;font-size:56px;color:#fff;
+  background:linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow:0 0 0 0 rgba(var(--accent-rgb),.55);animation:pulseRing 2.2s ease-out infinite;
+}
+@keyframes pulseRing{
+  0%{box-shadow:0 0 0 0 rgba(var(--accent-rgb),.55),0 0 0 0 rgba(var(--accent-2-rgb),.4)}
+  70%{box-shadow:0 0 0 36px rgba(var(--accent-rgb),0),0 0 0 64px rgba(var(--accent-2-rgb),0)}
+  100%{box-shadow:0 0 0 0 rgba(var(--accent-rgb),0),0 0 0 0 rgba(var(--accent-2-rgb),0)}
+}
+.call-name{font-size:24px;font-weight:760;letter-spacing:-.3px}
+.call-state{font-size:13.6px;color:#98a2c2;display:flex;align-items:center;gap:9px}
+.call-state .rec{width:8px;height:8px;border-radius:50%;background:var(--ok);animation:blink 1.4s infinite}
+@keyframes blink{50%{opacity:.25}}
+.eq{display:flex;align-items:flex-end;gap:5px;height:44px;margin-top:6px}
+.eq i{
+  width:6px;border-radius:4px;background:linear-gradient(180deg,var(--accent-2),var(--accent));
+  height:8px;display:block;transition:height .09s linear;
+}
+.local-video{
+  position:absolute;right:24px;bottom:24px;width:196px;aspect-ratio:4/3;object-fit:cover;
+  border-radius:20px;border:1px solid rgba(255,255,255,.22);background:#000;transform:scaleX(-1);
+  box-shadow:0 20px 55px rgba(0,0,0,.78);
+}
+.remote-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.call-controls{
+  display:flex;justify-content:center;gap:18px;padding:28px;
+  background:linear-gradient(180deg,transparent,rgba(0,0,0,.62));
+}
+.call-controls button{
+  width:62px;height:62px;border-radius:50%;display:grid;place-items:center;
+  background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.20);
+  backdrop-filter:blur(12px);transition:.18s;color:#fff;
+}
+.call-controls button:hover{background:rgba(255,255,255,.2);transform:translateY(-2px)}
+.call-controls button.off{background:rgba(255,77,109,.28);border-color:rgba(255,77,109,.65)}
+.call-controls button.end{
+  width:72px;height:72px;background:linear-gradient(135deg,#ff4d6d,#e11d48);
+  border:none;box-shadow:0 16px 40px -12px rgba(255,77,109,1);
+}
+
+#toast{
+  position:fixed;bottom:26px;left:50%;transform:translate(-50%,130%);
+  background:var(--toast-bg);border:1px solid var(--stroke-2);color:var(--txt);
+  padding:12.5px 22px;border-radius:15px;font-size:13.2px;font-weight:500;z-index:200;
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  transition:transform .34s cubic-bezier(.2,.9,.3,1.12),background-color .35s;
+  box-shadow:var(--shadow), var(--highlight);max-width:90vw;text-align:center;
+}
+#toast.show{transform:translate(-50%,0)}
+
+@media (max-width:840px){
+  #appScreen{grid-template-columns:1fr}
+  .sidebar{position:absolute;inset:0;z-index:5;border-right:none}
+  #appScreen.chat-open .sidebar{display:none}
+  #appScreen:not(.chat-open) .chat{display:none}
+  .back-btn{display:grid}
+  .msg{max-width:86%}
+  .messages{padding:20px 16px 16px}
+  .composer{padding:12px 14px 16px}
+  .local-video{width:130px;right:14px;bottom:14px}
+}
+</style>
+</head>
+<body>
+
+<!-- ============ AUTH ============ -->
+<div id="authScreen" class="screen">
+  <div class="auth-bg"></div>
+  <button id="authSettingsBtn" class="icon-btn" style="position:fixed;top:22px;right:22px;z-index:20" title="Appearance" aria-label="Appearance">
+    <svg class="svg-ic" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+  </button>
+  <div class="auth-card">
+    <div class="auth-logo">
+      <svg class="svg-ic xl" viewBox="0 0 24 24"><polygon points="12 2 22 12 12 22 2 12 12 2"/><circle cx="12" cy="12" r="3"/></svg>
+    </div>
+    <h1>Nexus</h1>
+    <p class="auth-sub">Secure chat · photos · voice &amp; video calls</p>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="password">Password</button>
+      <button class="tab" data-tab="face">Face</button>
+      <button class="tab" data-tab="signup">Sign Up</button>
+    </div>
+
+    <form id="passwordForm" class="form">
+      <label>Username or email <input id="pwUser" placeholder="alex  or  alex@example.com" autocomplete="username"></label>
+      <label>Password <input id="pwPass" type="password" placeholder="••••••••" autocomplete="current-password"></label>
+      <button type="submit" class="btn primary">Sign In</button>
+      <p class="hint" id="pwHint"></p>
+    </form>
+
+    <div id="faceForm" class="form hidden">
+      <div class="face-row">
+        <div class="face-ico">
+          <svg class="svg-ic lg" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01"/><path d="M15 9h.01"/></svg>
+        </div>
+        <div class="face-txt">
+          <b>Sign in with your face</b>
+          <span>No username needed — just scan. We'll find your account automatically.</span>
+        </div>
+      </div>
+      <button type="button" id="faceSignInBtn" class="btn primary">Open Camera &amp; Scan</button>
+      <p class="hint" id="faceHint">You must have enrolled Face ID from your profile after a previous sign-in.</p>
+    </div>
+
+    <form id="signupForm" class="form hidden">
+      <label>Display name <input id="suName" placeholder="Alex Rivera (optional)"></label>
+      <label>Username <input id="suUser" placeholder="alex" autocomplete="username"></label>
+      <label>Email <input id="suEmail" type="email" placeholder="alex@example.com" autocomplete="email"></label>
+      <label>Password <input id="suPass" type="password" placeholder="At least 4 characters"></label>
+      <label>Confirm password <input id="suPass2" type="password" placeholder="Repeat password"></label>
+      <button type="submit" class="btn primary">Create Account</button>
+      <p class="hint" id="suHint">You can add Face ID after signing in — click the Face ID button in your profile.</p>
+    </form>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="appScreen" class="screen hidden">
+  <aside class="sidebar">
+    <div class="side-head">
+      <div class="brand">
+        <span class="dot">
+          <svg class="svg-ic" viewBox="0 0 24 24"><polygon points="12 2 22 12 12 22 2 12 12 2"/><circle cx="12" cy="12" r="2.5"/></svg>
+        </span> Nexus
+      </div>
+      <div class="side-head-actions">
+        <button id="settingsBtn" class="icon-btn" title="Appearance" aria-label="Appearance">
+          <svg class="svg-ic" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+        </button>
+        <button id="signOutBtn" class="icon-btn" title="Sign out" aria-label="Sign out">
+          <svg class="svg-ic" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="me">
+      <div class="avatar" id="meAvatar">U</div>
+      <div class="me-info">
+        <div class="me-name" id="meName">User</div>
+        <div class="me-status">Online</div>
+      </div>
+      <button id="faceManageBtn" class="icon-btn" title="Add Face ID" aria-label="Face ID" style="width:36px;height:36px">
+        <span class="face-btn-wrap">
+          <svg class="svg-ic" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01"/><path d="M15 9h.01"/></svg>
+        </span>
+      </button>
+    </div>
+    <div class="search-row">
+      <input id="searchInput" class="search" placeholder="Search conversations…">
+      <button id="findPeopleBtn" class="icon-btn" title="Find people" aria-label="Find people" style="width:40px;height:40px">
+        <svg class="svg-ic" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </div>
+    <div class="contact-list" id="contactList"></div>
+  </aside>
+
+  <main class="chat">
+    <header class="chat-head">
+      <div class="chat-peer">
+        <button class="icon-btn back-btn" id="backBtn" aria-label="Back">
+          <svg class="svg-ic" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </button>
+        <div class="avatar sm" id="peerAvatar">?</div>
+        <div><div class="nm" id="peerName">Select a conversation</div>
+             <div class="peer-status" id="peerStatus">—</div></div>
+      </div>
+      <div class="chat-actions">
+        <button id="clearChatBtn" class="icon-btn" title="Clear chat (your side)" aria-label="Clear chat">
+          <svg class="svg-ic" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+        </button>
+        <button id="audioCallBtn" class="icon-btn" title="Voice call" aria-label="Voice call">
+          <svg class="svg-ic" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        </button>
+        <button id="videoCallBtn" class="icon-btn" title="Video call" aria-label="Video call">
+          <svg class="svg-ic" viewBox="0 0 24 24"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2" ry="2"/></svg>
+        </button>
+      </div>
+    </header>
+    <div class="messages" id="messages"></div>
+    <footer class="composer">
+      <input type="file" id="fileInput" accept="image/*" hidden>
+      <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
+      <button id="attachBtn" class="icon-btn" title="Send photo" aria-label="Attach photo">
+        <svg class="svg-ic" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+      </button>
+      <button id="snapBtn" class="icon-btn" title="Take photo" aria-label="Take photo">
+        <svg class="svg-ic" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+      </button>
+      <textarea id="msgInput" rows="1" placeholder="Type a message…"></textarea>
+      <button id="sendBtn" class="send-btn" title="Send" aria-label="Send message">
+        <svg class="svg-ic" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+      </button>
+    </footer>
+  </main>
+</div>
+
+<!-- FACE MODAL -->
+<div id="faceModal" class="modal hidden">
+  <div class="modal-card">
+    <h3 id="faceTitle">Face</h3>
+    <p id="faceDesc">Position your face inside the oval, then capture.</p>
+    <div class="face-view" id="faceView">
+      <video id="faceVideo" autoplay muted playsinline></video>
+      <div class="face-oval"><div></div></div>
+      <div class="scan-line"></div>
+    </div>
+    <p class="hint" id="faceStatus">Starting camera…</p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="faceCancelBtn">Cancel</button>
+      <button class="btn primary" id="faceCaptureBtn">Capture</button>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div id="settingsModal" class="modal hidden">
+  <div class="modal-card" style="width:min(480px,100%);text-align:left;">
+    <h3 style="margin-bottom:18px;">Appearance</h3>
+    <div class="settings-section">
+      <label>Theme</label>
+      <div class="theme-grid">
+        <button class="theme-opt" data-theme-opt="midnight"><div class="theme-prev theme-prev-midnight"></div><span>Midnight</span></button>
+        <button class="theme-opt" data-theme-opt="aurora"><div class="theme-prev theme-prev-aurora"></div><span>Aurora</span></button>
+        <button class="theme-opt" data-theme-opt="sunset"><div class="theme-prev theme-prev-sunset"></div><span>Sunset</span></button>
+        <button class="theme-opt" data-theme-opt="rose"><div class="theme-prev theme-prev-rose"></div><span>Rose</span></button>
+        <button class="theme-opt" data-theme-opt="day"><div class="theme-prev theme-prev-day"></div><span>Day</span></button>
+        <button class="theme-opt" data-theme-opt="auto"><div class="theme-prev theme-prev-auto"></div><span>Auto</span></button>
+      </div>
+    </div>
+    <div class="settings-section">
+      <label>Accent color</label>
+      <div class="accent-grid">
+        <button class="accent-opt" data-accent-opt="purple" title="Purple"></button>
+        <button class="accent-opt" data-accent-opt="cyan"   title="Cyan"></button>
+        <button class="accent-opt" data-accent-opt="pink"   title="Pink"></button>
+        <button class="accent-opt" data-accent-opt="green"  title="Green"></button>
+        <button class="accent-opt" data-accent-opt="orange" title="Orange"></button>
+        <button class="accent-opt" data-accent-opt="blue"   title="Blue"></button>
+      </div>
+    </div>
+    <button class="btn primary" id="settingsDoneBtn" style="margin-top:20px;">Done</button>
+  </div>
+</div>
+
+<!-- FIND PEOPLE MODAL -->
+<div id="findPeopleModal" class="modal hidden">
+  <div class="modal-card" style="width:min(460px,100%);text-align:left;">
+    <h3 style="margin-bottom:6px;">Find People</h3>
+    <p style="margin-bottom:16px;">Online users always appear. Add someone to keep them in your list even when offline. Blocked users appear here with an Unblock button.</p>
+    <input id="findSearchInput" class="search" placeholder="Search by name or username…" style="margin-bottom:14px">
+    <div id="findPeopleList" style="max-height:340px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:16px"></div>
+    <button class="btn primary" id="findDoneBtn">Done</button>
+  </div>
+</div>
+
+<!-- CONFIRM MODAL -->
+<div id="confirmModal" class="modal hidden">
+  <div class="modal-card" style="width:min(420px,100%);text-align:left;">
+    <h3 id="confirmTitle">Confirm</h3>
+    <p id="confirmMessage" style="margin-bottom:20px;">Are you sure?</p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="confirmCancelBtn">Cancel</button>
+      <button class="btn danger" id="confirmOkBtn">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- INCOMING CALL -->
+<div id="incomingModal" class="modal hidden">
+  <div class="modal-card">
+    <div class="call-avatar" id="incomingAvatar" style="width:96px;height:96px;font-size:40px;margin:0 auto 16px;">?</div>
+    <h3 id="incomingName">Incoming call</h3>
+    <p id="incomingType">Voice call</p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="declineCallBtn">Decline</button>
+      <button class="btn primary" id="acceptCallBtn">Accept</button>
+    </div>
+  </div>
+</div>
+
+<!-- LIGHTBOX -->
+<div id="lightbox" class="modal hidden">
+  <div class="modal-card"><img id="lightboxImg" alt=""></div>
+</div>
+
+<!-- CALL OVERLAY -->
+<div id="callOverlay" class="call-overlay hidden">
+  <div class="call-stage">
+    <video id="remoteVideo" class="remote-video hidden" autoplay playsinline></video>
+    <div class="call-placeholder" id="callPlaceholder">
+      <div class="call-avatar" id="callAvatar">?</div>
+      <div class="call-name" id="callName">—</div>
+      <div class="call-state"><span class="rec"></span><span id="callState">Calling…</span></div>
+      <div class="eq" id="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <video id="localVideo" class="local-video hidden" autoplay muted playsinline></video>
+  </div>
+  <div class="call-controls">
+    <button id="muteBtn" title="Mute" aria-label="Mute microphone">
+      <svg class="svg-ic lg" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+    </button>
+    <button id="camBtn" title="Camera" aria-label="Toggle camera">
+      <svg class="svg-ic lg" viewBox="0 0 24 24"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2" ry="2"/></svg>
+    </button>
+    <button id="endBtn" class="end" title="End call" aria-label="End call">
+      <svg class="svg-ic lg" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+/* ============================================================
+   INLINE SVG ICONS (for dynamic JS states)
+============================================================ */
+const ICONS = {
+  face: `<svg class="svg-ic" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01"/><path d="M15 9h.01"/></svg>`,
+  checkSm: `<svg viewBox="0 0 24 24" width="8" height="8" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"><polyline points="20 6 9 17 4 12"/></svg>`,
+  closeSm: `<svg class="svg-ic sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  banSm: `<svg class="svg-ic sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>`,
+  usersXl: `<svg class="svg-ic xl" style="margin:0 auto 10px;opacity:.75" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+  micOn: `<svg class="svg-ic lg" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>`,
+  micOff: `<svg class="svg-ic lg" viewBox="0 0 24 24"><line x1="2" y1="2" x2="22" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" y1="19" x2="12" y2="22"/></svg>`,
+  camOn: `<svg class="svg-ic lg" viewBox="0 0 24 24"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2" ry="2"/></svg>`,
+  camOff: `<svg class="svg-ic lg" viewBox="0 0 24 24"><path d="M10.66 6H14a2 2 0 0 1 2 2v2.34l1 1L22 8v8"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2l10 10Z"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`
+};
+
+function setFaceBadge(hasFace){
+  const btn = $("#faceManageBtn");
+  btn.innerHTML = hasFace
+    ? `<span class="face-btn-wrap">${ICONS.face}<span class="face-btn-badge">${ICONS.checkSm}</span></span>`
+    : `<span class="face-btn-wrap">${ICONS.face}</span>`;
+  btn.title = hasFace ? "Update Face ID" : "Add Face ID";
+}
+
+const ICE_SERVERS = {
+  iceServers: [
+    { urls:"stun:stun.l.google.com:19302" },
+    { urls:"stun:stun1.l.google.com:19302" }
+  ]
+};
+
+const GRADIENTS = [
+  "linear-gradient(135deg,#6d5efc,#22d3ee)",
+  "linear-gradient(135deg,#ff7b6b,#ff4d8d)",
+  "linear-gradient(135deg,#2ee6a8,#0ea5e9)",
+  "linear-gradient(135deg,#f7b733,#fc4a1a)",
+  "linear-gradient(135deg,#a855f7,#ec4899)",
+  "linear-gradient(135deg,#38bdf8,#6366f1)"
+];
+function gradFor(str){
+  let h=0; for (let i=0;i<str.length;i++) h=(h*31 + str.charCodeAt(i))>>>0;
+  return GRADIENTS[h % GRADIENTS.length];
+}
+function initials(name){
+  return (name||"?").trim().split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase();
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+function fmtTime(ts){
+  return new Date(ts).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
+}
+function isEmail(s){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s); }
+
+let toastTimer;
+function toast(msg){
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 4000);
+}
+
+/* ============================================================
+   MEDIA ACCESS
+============================================================ */
+function mediaUnavailableReason(){
+  const isLocalhost = location.hostname === "localhost" ||
+                      location.hostname === "127.0.0.1" ||
+                      location.hostname === "[::1]" ||
+                      location.hostname === "::1";
+  if (!window.isSecureContext && !isLocalhost){
+    return "Camera/mic need HTTPS. Open the app at https://… or http://localhost:3000 on the SAME PC that runs the server. For LAN calls between two PCs, deploy to Render (HTTPS is automatic) or use a tunnel like ngrok.";
+  }
+  return "Camera/microphone API is unavailable in this browser. Try Chrome, Edge, or Firefox.";
+}
+
+async function getMedia(constraints){
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
+    try { return await navigator.mediaDevices.getUserMedia(constraints); }
+    catch (err){ throw refineMediaError(err); }
+  }
+  const legacy = navigator.getUserMedia || navigator.webkitGetUserMedia ||
+                 navigator.mozGetUserMedia || navigator.msGetUserMedia;
+  if (legacy){
+    return new Promise((resolve, reject) => {
+      legacy.call(navigator, constraints, resolve, err => reject(refineMediaError(err)));
+    });
+  }
+  throw new Error(mediaUnavailableReason());
+}
+
+function refineMediaError(err){
+  const name = (err && err.name) || "";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError")
+    return new Error("Permission denied. Click the camera/mic icon in the address bar → Allow → reload.");
+  if (name === "NotFoundError" || name === "DevicesNotFoundError")
+    return new Error("No camera or microphone found on this device.");
+  if (name === "NotReadableError" || name === "TrackStartError")
+    return new Error("Camera/mic is in use by another app (Zoom, Teams, another tab…). Close it and try again.");
+  if (name === "OverconstrainedError")
+    return new Error("Camera doesn't support the requested settings.");
+  if (name === "SecurityError")
+    return new Error("Blocked by browser security — use HTTPS or localhost.");
+  return new Error((err && err.message) || "Could not access camera/microphone.");
+}
+
+/* ============================================================
+   APPEARANCE
+============================================================ */
+const THEME_KEY  = "nexus_theme";
+const ACCENT_KEY = "nexus_accent";
+
+function applyTheme(pref){
+  let actual = pref;
+  if (pref === "auto"){
+    actual = (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)
+      ? "midnight" : "day";
+  }
+  document.documentElement.dataset.theme = actual;
+}
+function applyAccent(accent){ document.documentElement.dataset.accent = accent; }
+function setTheme(pref){ localStorage.setItem(THEME_KEY, pref); applyTheme(pref); updateSettingsUI(); }
+function setAccent(accent){ localStorage.setItem(ACCENT_KEY, accent); applyAccent(accent); updateSettingsUI(); }
+function updateSettingsUI(){
+  let t = localStorage.getItem(THEME_KEY) || "midnight";
+  if (t === "dark")  t = "midnight";
+  if (t === "light") t = "day";
+  const a = localStorage.getItem(ACCENT_KEY) || "purple";
+  $$(".theme-opt").forEach(b => b.classList.toggle("active", b.dataset.themeOpt === t));
+  $$(".accent-opt").forEach(b => b.classList.toggle("active", b.dataset.accentOpt === a));
+}
+function openSettings(){ updateSettingsUI(); $("#settingsModal").classList.remove("hidden"); }
+function closeSettings(){ $("#settingsModal").classList.add("hidden"); }
+
+$$(".theme-opt").forEach(b => b.addEventListener("click", () => setTheme(b.dataset.themeOpt)));
+$$(".accent-opt").forEach(b => b.addEventListener("click", () => setAccent(b.dataset.accentOpt)));
+$("#settingsBtn").addEventListener("click", openSettings);
+$("#authSettingsBtn").addEventListener("click", openSettings);
+$("#settingsDoneBtn").addEventListener("click", closeSettings);
+$("#settingsModal").addEventListener("click", e => { if (e.target.id === "settingsModal") closeSettings(); });
+
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+  if (localStorage.getItem(THEME_KEY) === "auto") applyTheme("auto");
+});
+
+/* ============================================================
+   CONFIRM MODAL
+============================================================ */
+let confirmCallback = null;
+function showConfirm(title, message, okText, callback){
+  $("#confirmTitle").textContent = title;
+  $("#confirmMessage").textContent = message;
+  $("#confirmOkBtn").textContent = okText || "Confirm";
+  confirmCallback = callback;
+  $("#confirmModal").classList.remove("hidden");
+}
+function hideConfirm(){
+  $("#confirmModal").classList.add("hidden");
+  confirmCallback = null;
+}
+$("#confirmOkBtn").addEventListener("click", () => {
+  const cb = confirmCallback;
+  hideConfirm();
+  if (cb) cb();
+});
+$("#confirmCancelBtn").addEventListener("click", hideConfirm);
+$("#confirmModal").addEventListener("click", e => { if (e.target.id === "confirmModal") hideConfirm(); });
+
+/* ============================================================
+   STATE
+============================================================ */
+let token = localStorage.getItem("nexus_token") || null;
+let me = null;
+let socket = null;
+let contacts = [];
+let findPeopleList = [];
+let state = { contact: null, messages: [] };
+
+async function api(path, options = {}){
+  const isForm = options.body instanceof FormData;
+  const headers = {
+    ...(isForm ? {} : { "Content-Type":"application/json" }),
+    ...(token ? { Authorization:`Bearer ${token}` } : {}),
+    ...(options.headers || {})
+  };
+  const res = await fetch(path, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+/* ============================================================
+   FACE DESCRIPTOR
+============================================================ */
+const FACE_DIM = 48;
+const FACE_SIZE = FACE_DIM * FACE_DIM;
+
+function captureDescriptor(video){
+  if (!video.videoWidth) return null;
+  const c = document.createElement("canvas");
+  c.width = FACE_DIM; c.height = FACE_DIM;
+  const ctx = c.getContext("2d", { willReadFrequently:true });
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const s  = Math.min(vw, vh) * 0.86;
+  const sx = (vw - s) / 2;
+  const sy = (vh - s) / 2 * 0.75;
+  ctx.drawImage(video, sx, sy, s, s, 0, 0, FACE_DIM, FACE_DIM);
+
+  const px = ctx.getImageData(0, 0, FACE_DIM, FACE_DIM).data;
+  const gray = new Uint8Array(FACE_SIZE);
+  for (let i = 0; i < gray.length; i++){
+    gray[i] = Math.round(0.299*px[i*4] + 0.587*px[i*4+1] + 0.114*px[i*4+2]);
+  }
+  const hist = new Array(256).fill(0);
+  for (let i = 0; i < gray.length; i++) hist[gray[i]]++;
+  const cdf = new Array(256);
+  let cum = 0;
+  for (let i = 0; i < 256; i++){ cum += hist[i]; cdf[i] = cum; }
+  const cdfMin = cdf.find(v => v > 0) || 0;
+  const totalPx = gray.length;
+  const v = new Float32Array(gray.length);
+  for (let i = 0; i < gray.length; i++){
+    v[i] = ((cdf[gray[i]] - cdfMin) / (totalPx - cdfMin)) * 255;
+  }
+  let mean = 0;
+  for (let i = 0; i < v.length; i++) mean += v[i];
+  mean /= v.length;
+  for (let i = 0; i < v.length; i++) v[i] -= mean;
+  let sq = 0;
+  for (let i = 0; i < v.length; i++) sq += v[i]*v[i];
+  const std = Math.sqrt(sq / v.length) || 1;
+  for (let i = 0; i < v.length; i++) v[i] /= std;
+  let norm = 0;
+  for (let i = 0; i < v.length; i++) norm += v[i]*v[i];
+  norm = Math.sqrt(norm) || 1;
+  for (let i = 0; i < v.length; i++) v[i] /= norm;
+  return Array.from(v);
+}
+function cosineSimilarity(a, b){ let s=0; for (let i=0;i<a.length;i++) s+=a[i]*b[i]; return s; }
+
+async function captureStableDescriptor(video){
+  const descriptors = [];
+  for (let i = 0; i < 3; i++){
+    const d = captureDescriptor(video);
+    if (d) descriptors.push(d);
+    if (i < 2) await new Promise(r => setTimeout(r, 150));
+  }
+  if (!descriptors.length) return null;
+  if (descriptors.length === 1) return descriptors[0];
+  let best = descriptors[0], bestScore = -Infinity;
+  for (const d of descriptors){
+    let score = 0;
+    for (const o of descriptors) if (o !== d) score += cosineSimilarity(d, o);
+    if (score > bestScore){ bestScore = score; best = d; }
+  }
+  return best;
+}
+
+/* ============================================================
+   AUTH TABS
+============================================================ */
+$$(".tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    $$(".tab").forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    const which = tab.dataset.tab;
+    $("#passwordForm").classList.toggle("hidden", which !== "password");
+    $("#faceForm").classList.toggle("hidden", which !== "face");
+    $("#signupForm").classList.toggle("hidden", which !== "signup");
+    $("#pwHint").textContent = ""; $("#pwHint").className = "hint";
+    $("#faceHint").textContent = "You must have enrolled Face ID from your profile after a previous sign-in.";
+    $("#faceHint").className = "hint";
+    $("#suHint").textContent = "You can add Face ID after signing in — click the Face ID button in your profile.";
+    $("#suHint").className = "hint";
+  });
+});
+
+/* ============================================================
+   PASSWORD SIGN IN / SIGN UP
+============================================================ */
+$("#passwordForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const hint = $("#pwHint");
+  hint.className = "hint";
+  const identifier = $("#pwUser").value.trim();
+  const pass = $("#pwPass").value;
+  if (!identifier || !pass){ hint.className="hint error"; hint.textContent="Enter username/email and password."; return; }
+  try {
+    hint.textContent = "Signing in…";
+    const data = await api("/api/auth/signin", {
+      method:"POST",
+      body: JSON.stringify({ identifier, password: pass })
+    });
+    token = data.token; localStorage.setItem("nexus_token", token);
+    hint.className = "hint ok"; hint.textContent = "Welcome back!";
+    setTimeout(() => signIn(data.username), 350);
+  } catch (err){ hint.className = "hint error"; hint.textContent = err.message || "Invalid credentials."; }
+});
+
+$("#signupForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const hint = $("#suHint");
+  hint.className = "hint";
+  const display  = $("#suName").value.trim();
+  const username = $("#suUser").value.trim().toLowerCase();
+  const email    = $("#suEmail").value.trim().toLowerCase();
+  const pass     = $("#suPass").value;
+  const pass2    = $("#suPass2").value;
+
+  if (!/^[a-z0-9_]{3,16}$/.test(username)) return fail("Username must be 3–16 characters (a–z, 0–9, _).");
+  if (!isEmail(email)) return fail("Please enter a valid email address.");
+  if (pass.length < 4) return fail("Password must be at least 4 characters.");
+  if (pass !== pass2) return fail("Passwords do not match.");
+
+  try {
+    hint.textContent = "Creating account…";
+    const data = await api("/api/auth/signup", {
+      method:"POST",
+      body: JSON.stringify({ display, username, email, password: pass })
+    });
+    token = data.token; localStorage.setItem("nexus_token", token);
+    hint.className = "hint ok"; hint.textContent = "Account created! Signing you in…";
+    setTimeout(() => signIn(data.username), 500);
+  } catch (err){ fail(err.message || "Could not create account."); }
+
+  function fail(msg){ hint.className="hint error"; hint.textContent=msg; }
+});
+
+/* ============================================================
+   FACE SIGN-IN / ENROLL
+============================================================ */
+$("#faceSignInBtn").addEventListener("click", () => openFaceModal("login"));
+$("#faceManageBtn").addEventListener("click", () => { if (me) openFaceModal("manage"); });
+
+let faceStream = null;
+let faceMode   = "login";
+
+async function openFaceModal(mode){
+  faceMode = mode;
+  $("#faceModal").classList.remove("hidden");
+  if (mode === "login"){
+    $("#faceTitle").textContent = "Face Sign In";
+    $("#faceDesc").textContent  = "Look straight at the camera, then capture. We'll find your account automatically — no username needed.";
+    $("#faceCaptureBtn").textContent = "Scan & Sign In";
+  } else {
+    $("#faceTitle").textContent = me && me.hasFace ? "Update Face ID" : "Add Face ID";
+    $("#faceDesc").textContent  = "Look straight at the camera and capture. Once saved, you can sign in with your face OR your password — same account.";
+    $("#faceCaptureBtn").textContent = "Save Face";
+  }
+  $("#faceStatus").className = "hint";
+  $("#faceStatus").textContent = "Starting camera…";
+  try {
+    faceStream = await getMedia({
+      video:{ width:{ ideal:640 }, height:{ ideal:480 }, facingMode:"user" },
+      audio:false
+    });
+    $("#faceVideo").srcObject = faceStream;
+    await $("#faceVideo").play().catch(() => {});
+    $("#faceStatus").textContent = "Center your face in the oval, then tap the button.";
+  } catch (err){
+    $("#faceStatus").className = "hint error";
+    $("#faceStatus").textContent = err.message || "Camera unavailable.";
+  }
+}
+function closeFaceModal(){
+  $("#faceModal").classList.add("hidden");
+  if (faceStream){ faceStream.getTracks().forEach(t => t.stop()); faceStream = null; }
+  $("#faceVideo").srcObject = null;
+}
+$("#faceCancelBtn").addEventListener("click", closeFaceModal);
+$("#faceModal").addEventListener("click", e => { if (e.target.id === "faceModal") closeFaceModal(); });
+
+$("#faceCaptureBtn").addEventListener("click", async () => {
+  const video  = $("#faceVideo");
+  const status = $("#faceStatus");
+  if (!video.videoWidth){ status.className = "hint error"; status.textContent = "Camera not ready."; return; }
+  status.className = "hint"; status.textContent = "Hold still, capturing…";
+  await new Promise(r => setTimeout(r, 400));
+  const descriptor = await captureStableDescriptor(video);
+  if (!descriptor){ status.className = "hint error"; status.textContent = "Could not read your face. Try better lighting."; return; }
+
+  if (faceMode === "manage"){
+    try {
+      status.textContent = "Saving…";
+      await api("/api/auth/enroll-face", { method:"POST", body: JSON.stringify({ descriptor }) });
+      me.hasFace = true;
+      setFaceBadge(true);
+      closeFaceModal();
+      toast("Face ID saved. You can now sign in with face OR password.");
+    } catch (err){ status.className = "hint error"; status.textContent = err.message || "Could not save face."; }
+    return;
+  }
+  try {
+    status.textContent = "Matching your face…";
+    const data = await api("/api/auth/face-signin", { method:"POST", body: JSON.stringify({ descriptor }) });
+    token = data.token; localStorage.setItem("nexus_token", token);
+    status.className = "hint ok";
+    status.textContent = `Match — ${Math.round((data.confidence || 0) * 100)}%. Signing in…`;
+    setTimeout(() => { closeFaceModal(); signIn(data.username); }, 600);
+  } catch (err){ status.className = "hint error"; status.textContent = err.message || "Face not recognised."; }
+});
+
+/* ============================================================
+   SIGN IN / OUT
+============================================================ */
+async function signIn(username){
+  try {
+    me = await api("/api/me");
+    $("#authScreen").classList.add("hidden");
+    $("#appScreen").classList.remove("hidden");
+
+    $("#meAvatar").textContent = initials(me.display);
+    $("#meAvatar").style.background = gradFor(me.display);
+    $("#meName").textContent = me.display;
+
+    setFaceBadge(!!me.hasFace);
+
+    await loadContacts();
+    connectSocket();
+
+    if (window.innerWidth > 840 && contacts.length) openContact(contacts[0].username);
+    else $("#appScreen").classList.remove("chat-open");
+
+    toast(`Signed in as ${me.display}`);
+    if (!me.hasFace){
+      setTimeout(() => toast("Tip: click the Face ID icon in your profile to enroll Face ID."), 1600);
+    }
+  } catch (err){
+    localStorage.removeItem("nexus_token");
+    token = null;
+    toast("Session expired — please sign in again.");
+  }
+}
+
+function signOut(){
+  endCall();
+  closeFaceModal();
+  closeSettings();
+  $("#findPeopleModal").classList.add("hidden");
+  if (socket){ socket.disconnect(); socket = null; }
+  token = null; me = null;
+  localStorage.removeItem("nexus_token");
+
+  $("#signupForm").reset();
+  $("#passwordForm").reset();
+  $("#pwHint").textContent = ""; $("#pwHint").className = "hint";
+  $("#faceHint").textContent = "You must have enrolled Face ID from your profile after a previous sign-in.";
+  $("#faceHint").className = "hint";
+  $("#suHint").textContent = "You can add Face ID after signing in — click the Face ID button in your profile.";
+  $("#suHint").className = "hint";
+
+  $("#appScreen").classList.add("hidden");
+  $("#authScreen").classList.remove("hidden");
+  $$(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === "password"));
+  $("#passwordForm").classList.remove("hidden");
+  $("#faceForm").classList.add("hidden");
+  $("#signupForm").classList.add("hidden");
+  toast("Signed out");
+}
+$("#signOutBtn").addEventListener("click", () => {
+  showConfirm("Sign out?", "You'll need to sign in again to continue.", "Sign Out", signOut);
+});
+
+/* ============================================================
+   CONTACTS
+============================================================ */
+async function loadContacts(){
+  contacts = await api("/api/users");
+  renderContacts($("#searchInput").value);
+}
+
+function renderContacts(filter = ""){
+  const list = $("#contactList");
+  list.innerHTML = "";
+  const f = filter.trim().toLowerCase();
+  const visible = contacts.filter(c =>
+    !f || c.display.toLowerCase().includes(f) || c.username.includes(f)
+  );
+
+  if (!visible.length){
+    list.innerHTML = `<div style="color:var(--muted);font-size:12.5px;line-height:1.7;text-align:center;padding:24px 12px">
+      ${ICONS.usersXl}
+      <b style="color:var(--txt);display:block;margin-bottom:6px">No one here yet</b>
+      ${f
+        ? "No matches for your search."
+        : 'Nobody\'s online right now. Click <b style="color:var(--accent)">+</b> to find people and add them to your list.'}
+    </div>`;
+    return;
+  }
+
+  visible.forEach(c => {
+    const isActive = state.contact && state.contact.username === c.username;
+    const el = document.createElement("div");
+    el.className = "contact" + (isActive ? " active" : "");
+
+    const preview = c.online ? "Online" : "Offline";
+    const pin = c.isContact ? `<span class="pin">●</span>` : "";
+
+    el.innerHTML = `
+      <div class="avatar sm" style="background:${gradFor(c.display)}">${c.avatar || initials(c.display)}</div>
+      <div class="meta">
+        <div class="name"><span>${escapeHtml(c.display)}</span>${pin}</div>
+        <div class="preview">${escapeHtml(preview)}</div>
+      </div>
+      <div class="contact-actions">
+        <button class="contact-action" data-action="remove" title="Remove from list" aria-label="Remove">${ICONS.closeSm}</button>
+        <button class="contact-action" data-action="block" title="Block user" aria-label="Block">${ICONS.banSm}</button>
+      </div>
+      <span class="badge ${c.online ? '' : 'off'}"></span>
+    `;
+
+    el.querySelector('[data-action="remove"]').addEventListener("click", e => {
+      e.stopPropagation();
+      removeContact(c.username);
+    });
+    el.querySelector('[data-action="block"]').addEventListener("click", e => {
+      e.stopPropagation();
+      blockContact(c.username);
+    });
+    el.addEventListener("click", () => openContact(c.username));
+    list.appendChild(el);
+  });
+}
+$("#searchInput").addEventListener("input", e => renderContacts(e.target.value));
+
+/* ---- Remove contact ---- */
+function removeContact(username){
+  const c = contacts.find(x => x.username === username);
+  if (!c) return;
+  showConfirm(
+    "Remove from list?",
+    `Remove ${c.display} from your contacts? They'll still show while online. Use Block if you want to hide them completely.`,
+    "Remove",
+    async () => {
+      try {
+        await api("/api/contacts/remove", { method:"POST", body: JSON.stringify({ username }) });
+        if (state.contact && state.contact.username === username){
+          clearActiveChat();
+        }
+        await loadContacts();
+        toast("Removed from contacts");
+      } catch (err){ toast("Failed: " + err.message); }
+    }
+  );
+}
+
+/* ---- Block user ---- */
+function blockContact(username){
+  const c = contacts.find(x => x.username === username);
+  const display = c ? c.display : username;
+  showConfirm(
+    "Block this user?",
+    `You and ${display} will no longer see each other or be able to message. You can unblock later from Find People.`,
+    "Block",
+    async () => {
+      try {
+        await api("/api/contacts/block", { method:"POST", body: JSON.stringify({ username }) });
+        if (state.contact && state.contact.username === username){
+          clearActiveChat();
+        }
+        await loadContacts();
+        toast("User blocked");
+      } catch (err){ toast("Failed: " + err.message); }
+    }
+  );
+}
+
+function clearActiveChat(){
+  state.contact = null;
+  state.messages = [];
+  $("#messages").innerHTML = "";
+  $("#peerName").textContent = "Select a conversation";
+  $("#peerStatus").textContent = "—";
+  $("#peerAvatar").textContent = "?";
+  $("#peerStatus").className = "peer-status";
+  $("#appScreen").classList.remove("chat-open");
+}
+
+/* ============================================================
+   FIND PEOPLE
+============================================================ */
+async function loadFindPeople(){
+  findPeopleList = await api("/api/users/all");
+  renderFindPeople();
+}
+
+function renderFindPeople(){
+  const list = $("#findPeopleList");
+  const q = ($("#findSearchInput").value || "").trim().toLowerCase();
+  const filtered = findPeopleList.filter(u =>
+    !q || u.display.toLowerCase().includes(q) || u.username.includes(q)
+  );
+
+  if (!filtered.length){
+    list.innerHTML = `<p style="color:var(--muted);font-size:13px;text-align:center;padding:24px 8px">
+      ${q ? "No users match your search." : "No other users yet. Open another browser or incognito window to sign someone else up."}
+    </p>`;
+    return;
+  }
+
+  list.innerHTML = "";
+  filtered.forEach(u => {
+    const row = document.createElement("div");
+    row.className = "find-row";
+
+    let buttonHtml;
+    if (u.blockedByMe){
+      buttonHtml = `<button class="add-btn blocked">Unblock</button>`;
+    } else if (u.isContact){
+      buttonHtml = `<button class="add-btn added">Added ✓</button>`;
+    } else {
+      buttonHtml = `<button class="add-btn">Add</button>`;
+    }
+
+    row.innerHTML = `
+      <div class="avatar sm" style="background:${gradFor(u.display)}">${u.avatar || initials(u.display)}</div>
+      <div class="info">
+        <div class="nm">${escapeHtml(u.display)}</div>
+        <div class="sub">@${escapeHtml(u.username)} · ${u.online ? "Online" : "Offline"}${u.blockedByMe ? " · Blocked" : ""}</div>
+      </div>
+      ${buttonHtml}
+    `;
+
+    row.querySelector(".add-btn").addEventListener("click", () => {
+      if (u.blockedByMe){
+        unblockUser(u.username);
+      } else {
+        toggleContact(u.username, !u.isContact);
+      }
+    });
+    list.appendChild(row);
+  });
+}
+
+async function toggleContact(username, add){
+  try {
+    await api(add ? "/api/contacts/add" : "/api/contacts/remove", {
+      method: "POST",
+      body: JSON.stringify({ username })
+    });
+    await Promise.all([loadContacts(), loadFindPeople()]);
+    toast(add ? "Added to your contacts" : "Removed from your contacts");
+  } catch (err){ toast("Failed: " + err.message); }
+}
+
+async function unblockUser(username){
+  try {
+    await api("/api/contacts/unblock", { method:"POST", body: JSON.stringify({ username }) });
+    await Promise.all([loadContacts(), loadFindPeople()]);
+    toast("Unblocked");
+  } catch (err){ toast("Failed: " + err.message); }
+}
+
+$("#findPeopleBtn").addEventListener("click", async () => {
+  $("#findPeopleModal").classList.remove("hidden");
+  $("#findSearchInput").value = "";
+  await loadFindPeople();
+});
+$("#findSearchInput").addEventListener("input", renderFindPeople);
+$("#findDoneBtn").addEventListener("click", () => $("#findPeopleModal").classList.add("hidden"));
+$("#findPeopleModal").addEventListener("click", e => {
+  if (e.target.id === "findPeopleModal") $("#findPeopleModal").classList.add("hidden");
+});
+
+/* ============================================================
+   OPEN CONTACT + MESSAGES
+============================================================ */
+async function openContact(username){
+  const c = contacts.find(x => x.username === username);
+  if (!c) return;
+  state.contact = c;
+  state.messages = [];
+
+  $("#peerAvatar").textContent = c.avatar || initials(c.display);
+  $("#peerAvatar").style.background = gradFor(c.display);
+  $("#peerName").textContent = c.display;
+  $("#peerStatus").textContent = c.online ? "Online" : "Offline";
+  $("#peerStatus").className = "peer-status" + (c.online ? " online" : "");
+
+  $("#appScreen").classList.add("chat-open");
+  renderContacts($("#searchInput").value);
+
+  try {
+    state.messages = await api(`/api/messages/${encodeURIComponent(username)}`);
+    renderMessages();
+  } catch (err){ toast("Could not load history"); }
+  $("#msgInput").focus();
+}
+$("#backBtn").addEventListener("click", () => $("#appScreen").classList.remove("chat-open"));
+
+/* Clear chat — MY SIDE ONLY. Other user is not affected. */
+$("#clearChatBtn").addEventListener("click", () => {
+  if (!state.contact){ toast("Pick a conversation first."); return; }
+  const name = state.contact.display;
+  showConfirm(
+    "Clear chat?",
+    `Delete all messages with ${name} on your side only? ${name} keeps their copy.`,
+    "Clear",
+    async () => {
+      try {
+        await api(`/api/messages/${encodeURIComponent(state.contact.username)}/clear`, { method:"POST" });
+        state.messages = [];
+        renderMessages();
+        toast("Chat cleared on your side");
+      } catch (err){
+        toast("Could not clear chat: " + err.message);
+      }
+    }
+  );
+});
+
+function renderMessages(){
+  const box = $("#messages");
+  box.innerHTML = "";
+  if (!state.contact) return;
+  if (!state.messages.length){
+    box.innerHTML = `<div style="margin:auto;text-align:center;color:var(--muted);font-size:13.5px;line-height:1.7">
+      <div style="font-size:34px;margin-bottom:10px">${escapeHtml(state.contact.avatar || initials(state.contact.display))}</div>
+      Start the conversation with <b style="color:var(--txt)">${escapeHtml(state.contact.display)}</b>.
+    </div>`;
+    return;
+  }
+  state.messages.forEach(m => box.appendChild(buildMessageEl(m)));
+  box.scrollTop = box.scrollHeight;
+}
+
+function buildMessageEl(m){
+  const wrap = document.createElement("div");
+  wrap.className = "msg " + (m.from === me.username ? "me" : "them");
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  if (m.type === "image" && m.imageUrl){
+    const img = document.createElement("img");
+    img.src = m.imageUrl;
+    img.alt = "shared photo";
+    img.addEventListener("click", () => {
+      $("#lightboxImg").src = m.imageUrl;
+      $("#lightbox").classList.remove("hidden");
+    });
+    bubble.appendChild(img);
+    if (m.text){
+      const t = document.createElement("div");
+      t.textContent = m.text;
+      t.style.marginTop = "6px";
+      bubble.appendChild(t);
+    }
+  } else {
+    bubble.textContent = m.text || "";
+  }
+  const stamp = document.createElement("div");
+  stamp.className = "stamp";
+  stamp.textContent = fmtTime(m.ts);
+  wrap.appendChild(bubble);
+  wrap.appendChild(stamp);
+  return wrap;
+}
+$("#lightbox").addEventListener("click", () => $("#lightbox").classList.add("hidden"));
+
+function appendToChat(msg){
+  const box = $("#messages");
+  const empty = box.querySelector('div[style*="margin:auto"]');
+  if (empty) box.innerHTML = "";
+  box.appendChild(buildMessageEl(msg));
+  box.scrollTop = box.scrollHeight;
+}
+
+/* ============================================================
+   SOCKET.IO
+============================================================ */
+let presenceDebounce;
+
+function connectSocket(){
+  if (socket) return;
+  socket = io({ auth:{ token } });
+
+  socket.on("connect_error", err => {
+    console.error("Socket error:", err.message);
+    if (err.message === "Unauthorized") signOut();
+  });
+
+  socket.on("error", msg => { if (typeof msg === "string") toast(msg); });
+
+  socket.on("message:new", msg => {
+    if (state.contact && msg.from === state.contact.username){
+      state.messages.push(msg);
+      appendToChat(msg);
+    } else {
+      const sender = contacts.find(c => c.username === msg.from);
+      const displayName = sender ? sender.display : msg.from;
+      const preview = msg.type === "image" ? "Photo" : (msg.text || "").slice(0,60);
+      toast(`${displayName}: ${preview}`);
+    }
+  });
+
+  socket.on("message:sent", msg => {
+    if (state.contact && msg.to === state.contact.username){
+      state.messages.push(msg);
+      appendToChat(msg);
+    }
+  });
+
+  socket.on("presence", () => {
+    clearTimeout(presenceDebounce);
+    presenceDebounce = setTimeout(async () => {
+      await loadContacts();
+      if (!$("#findPeopleModal").classList.contains("hidden")){
+        await loadFindPeople();
+      }
+    }, 150);
+  });
+
+  socket.on("typing", ({ from, typing }) => {
+    if (state.contact && state.contact.username === from) showTyping(typing);
+  });
+
+  socket.on("call:offer", handleIncomingOffer);
+  socket.on("call:answer", handleAnswer);
+  socket.on("call:ice", handleIce);
+  socket.on("call:end", () => endCall());
+}
+
+function showTyping(on){
+  const box = $("#messages");
+  const existing = box.querySelector(".typing");
+  if (on && !existing){
+    const el = document.createElement("div");
+    el.className = "typing";
+    el.innerHTML = "<span></span><span></span><span></span>";
+    box.appendChild(el);
+    box.scrollTop = box.scrollHeight;
+  } else if (!on && existing){
+    existing.remove();
+  }
+}
+
+/* ============================================================
+   SEND
+============================================================ */
+const msgInput = $("#msgInput");
+function autoGrow(){
+  msgInput.style.height = "auto";
+  msgInput.style.height = Math.min(msgInput.scrollHeight, 130) + "px";
+}
+msgInput.addEventListener("input", autoGrow);
+msgInput.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); sendText(); }
+});
+$("#sendBtn").addEventListener("click", sendText);
+
+let typingTimer;
+msgInput.addEventListener("input", () => {
+  if (!socket || !state.contact) return;
+  socket.emit("typing", { to: state.contact.username, typing: true });
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => socket.emit("typing", { to: state.contact.username, typing: false }), 1200);
+});
+
+function sendText(){
+  const text = msgInput.value.trim();
+  if (!text || !state.contact || !socket) return;
+  socket.emit("message:send", { to: state.contact.username, type:"text", text });
+  msgInput.value = "";
+  autoGrow();
+  socket.emit("typing", { to: state.contact.username, typing: false });
+}
+
+$("#attachBtn").addEventListener("click", () => $("#fileInput").click());
+$("#snapBtn").addEventListener("click", () => $("#camInput").click());
+
+function handleFile(file){
+  if (!file) return;
+  if (!file.type.startsWith("image/")){ toast("Only image files allowed."); return; }
+  if (file.size > 25*1024*1024){ toast("Image too large (max 25 MB)."); return; }
+  if (!state.contact){ toast("Pick a conversation first."); return; }
+
+  const form = new FormData();
+  form.append("image", file);
+  toast("Uploading photo…");
+  api("/api/upload", { method:"POST", body: form })
+    .then(({ url }) => {
+      socket.emit("message:send", { to: state.contact.username, type:"image", imageUrl: url });
+      toast("Photo sent");
+    })
+    .catch(err => toast("Upload failed: " + err.message));
+}
+$("#fileInput").addEventListener("change", e => { handleFile(e.target.files[0]); e.target.value = ""; });
+$("#camInput").addEventListener("change", e => { handleFile(e.target.files[0]); e.target.value = ""; });
+
+const chatPane = $(".chat");
+["dragover","drop"].forEach(evt => {
+  chatPane.addEventListener(evt, e => {
+    e.preventDefault();
+    if (evt === "drop" && e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+});
+
+/* ============================================================
+   WEBRTC CALLS
+============================================================ */
+let peerConnection = null;
+let localStream = null;
+let currentCall = { active:false, withVideo:false, peer:null, startedAt:0, timerId:null };
+let pendingOffer = null;
+
+function createPeerConnection(){
+  const pc = new RTCPeerConnection(ICE_SERVERS);
+  pc.onicecandidate = e => {
+    if (e.candidate && currentCall.peer)
+      socket.emit("call:ice", { to: currentCall.peer, candidate: e.candidate });
+  };
+  pc.ontrack = e => {
+    const remote = $("#remoteVideo");
+    remote.srcObject = e.streams[0];
+    remote.classList.remove("hidden");
+    $("#callPlaceholder").classList.add("hidden");
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === "failed" || pc.connectionState === "disconnected")
+      toast("Connection lost");
+  };
+  return pc;
+}
+
+async function startCall(withVideo){
+  if (!state.contact){ toast("Pick a conversation first."); return; }
+  if (currentCall.active) return;
+  if (!socket){ toast("Not connected"); return; }
+
+  const peer = state.contact.username;
+  currentCall = { active:true, withVideo, peer, startedAt:0, timerId:null };
+  showCallUI(state.contact, withVideo, "Calling…");
+
+  try {
+    localStream = await getMedia({
+      audio: true,
+      video: withVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } : false
+    });
+  } catch (err){
+    toast("Camera/mic unavailable: " + err.message);
+    endCall();
+    return;
+  }
+  if (withVideo){
+    $("#localVideo").srcObject = localStream;
+    $("#localVideo").classList.remove("hidden");
+    await $("#localVideo").play().catch(() => {});
+  }
+  peerConnection = createPeerConnection();
+  localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
+  const offer = await peerConnection.createOffer();
+  await peerConnection.setLocalDescription(offer);
+  socket.emit("call:offer", { to: peer, offer, withVideo });
+}
+
+function showCallUI(contact, withVideo, stateText){
+  $("#callOverlay").classList.remove("hidden");
+  $("#callAvatar").textContent = contact.avatar || initials(contact.display);
+  $("#callAvatar").style.background = gradFor(contact.display);
+  $("#callName").textContent = contact.display;
+  $("#callState").textContent = stateText;
+  $("#callPlaceholder").classList.remove("hidden");
+  $("#remoteVideo").classList.add("hidden");
+  $("#remoteVideo").srcObject = null;
+  $("#localVideo").classList.add("hidden");
+  $("#localVideo").srcObject = null;
+  $("#camBtn").classList.toggle("hidden", !withVideo);
+  $("#camBtn").classList.remove("off");
+  $("#muteBtn").classList.remove("off");
+  $("#muteBtn").innerHTML = ICONS.micOn;
+  $("#camBtn").innerHTML = ICONS.camOn;
+}
+
+async function handleIncomingOffer({ from, offer, withVideo }){
+  if (currentCall.active){ socket.emit("call:end", { to: from }); return; }
+  const contact = contacts.find(c => c.username === from) || { username: from, display: from };
+  pendingOffer = { from, offer, withVideo, contact };
+  $("#incomingAvatar").textContent = contact.avatar || initials(contact.display);
+  $("#incomingAvatar").style.background = gradFor(contact.display);
+  $("#incomingName").textContent = contact.display || from;
+  $("#incomingType").textContent = withVideo ? "Video call" : "Voice call";
+  $("#incomingModal").classList.remove("hidden");
+
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.frequency.value = 660; gain.gain.value = 0.0001; osc.start();
+    let t = 0;
+    const ring = setInterval(() => { t++; gain.gain.value = (t % 2 === 1) ? 0.08 : 0.0001; }, 300);
+    window._ringStop = () => { clearInterval(ring); osc.stop(); ctx.close().catch(()=>{}); };
+  } catch (e) {}
+}
+
+$("#declineCallBtn").addEventListener("click", () => {
+  if (window._ringStop){ window._ringStop(); window._ringStop = null; }
+  $("#incomingModal").classList.add("hidden");
+  if (pendingOffer){ socket.emit("call:end", { to: pendingOffer.from }); pendingOffer = null; }
+});
+
+$("#acceptCallBtn").addEventListener("click", async () => {
+  if (window._ringStop){ window._ringStop(); window._ringStop = null; }
+  $("#incomingModal").classList.add("hidden");
+  if (!pendingOffer) return;
+  const { from, offer, withVideo, contact } = pendingOffer;
+  pendingOffer = null;
+  currentCall = { active:true, withVideo, peer:from, startedAt:0, timerId:null };
+  showCallUI(contact, withVideo, "Connecting…");
+
+  try {
+    localStream = await getMedia({
+      audio: true,
+      video: withVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } : false
+    });
+  } catch (err){
+    toast("Camera/mic unavailable: " + err.message);
+    socket.emit("call:end", { to: from });
+    endCall();
+    return;
+  }
+  if (withVideo){
+    $("#localVideo").srcObject = localStream;
+    $("#localVideo").classList.remove("hidden");
+    await $("#localVideo").play().catch(() => {});
+  }
+  peerConnection = createPeerConnection();
+  localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
+  await peerConnection.setRemoteDescription(offer);
+  const answer = await peerConnection.createAnswer();
+  await peerConnection.setLocalDescription(answer);
+  socket.emit("call:answer", { to: from, answer });
+});
+
+async function handleAnswer({ answer }){
+  if (!peerConnection) return;
+  try { await peerConnection.setRemoteDescription(answer); startCallTimer(); }
+  catch (e){ console.error(e); }
+}
+async function handleIce({ candidate }){
+  if (!peerConnection) return;
+  try { await peerConnection.addIceCandidate(candidate); } catch (e){}
+}
+function startCallTimer(){
+  if (currentCall.timerId) return;
+  currentCall.startedAt = Date.now();
+  $("#callState").textContent = "Connected";
+  currentCall.timerId = setInterval(() => {
+    if (!currentCall.active) return;
+    const s = Math.floor((Date.now() - currentCall.startedAt) / 1000);
+    const mm = String(Math.floor(s / 60)).padStart(2, "0");
+    const ss = String(s % 60).padStart(2, "0");
+    $("#callState").textContent = `${mm}:${ss}`;
+  }, 1000);
+}
+function endCall(){
+  if (!currentCall.active && $("#callOverlay").classList.contains("hidden")) return;
+  if (currentCall.peer && socket) socket.emit("call:end", { to: currentCall.peer });
+  if (currentCall.timerId) clearInterval(currentCall.timerId);
+  if (peerConnection){ peerConnection.close(); peerConnection = null; }
+  if (localStream){ localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+
+  $("#localVideo").srcObject = null; $("#localVideo").classList.add("hidden");
+  $("#remoteVideo").srcObject = null; $("#remoteVideo").classList.add("hidden");
+  $("#callOverlay").classList.add("hidden");
+  $("#incomingModal").classList.add("hidden");
+  currentCall = { active:false, withVideo:false, peer:null, startedAt:0, timerId:null };
+}
+$("#audioCallBtn").addEventListener("click", () => startCall(false));
+$("#videoCallBtn").addEventListener("click", () => startCall(true));
+$("#endBtn").addEventListener("click", endCall);
+
+$("#muteBtn").addEventListener("click", () => {
+  if (!localStream){ toast("No active microphone"); return; }
+  const track = localStream.getAudioTracks()[0];
+  if (!track) return;
+  track.enabled = !track.enabled;
+  $("#muteBtn").classList.toggle("off", !track.enabled);
+  $("#muteBtn").innerHTML = track.enabled ? ICONS.micOn : ICONS.micOff;
+});
+$("#camBtn").addEventListener("click", () => {
+  if (!localStream) return;
+  const track = localStream.getVideoTracks()[0];
+  if (!track) return;
+  track.enabled = !track.enabled;
+  $("#camBtn").classList.toggle("off", !track.enabled);
+  $("#camBtn").innerHTML = track.enabled ? ICONS.camOn : ICONS.camOff;
+  $("#localVideo").style.opacity = track.enabled ? "1" : ".15";
+});
+
+/* ============================================================
+   BOOT
+============================================================ */
+(async function boot(){
+  if (token){
+    try { me = await api("/api/me"); signIn(me.username); }
+    catch { token = null; localStorage.removeItem("nexus_token"); }
+  }
+  if (!token){
+    $("#authScreen").classList.remove("hidden");
+    $("#appScreen").classList.add("hidden");
+  }
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape"){
+      if (!$("#confirmModal").classList.contains("hidden")) hideConfirm();
+      else if (!$("#callOverlay").classList.contains("hidden")) endCall();
+      else if (!$("#lightbox").classList.contains("hidden")) $("#lightbox").classList.add("hidden");
+      else if (!$("#faceModal").classList.contains("hidden")) closeFaceModal();
+      else if (!$("#settingsModal").classList.contains("hidden")) closeSettings();
+      else if (!$("#findPeopleModal").classList.contains("hidden")) $("#findPeopleModal").classList.add("hidden");
+    }
+  });
+  window.addEventListener("beforeunload", () => {
+    if (localStream) localStream.getTracks().forEach(t => t.stop());
+    if (faceStream) faceStream.getTracks().forEach(t => t.stop());
+  });
+})();
+</script>
+</body>
+</html>
